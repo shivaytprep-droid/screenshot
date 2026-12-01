@@ -1,0 +1,37 @@
+name: Reset Git History (Orphan Cleanup)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  reset-history:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Shallow Copy
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Create Orphan Branch & Force Push Clean History
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # Create a fresh orphan branch with zero parent commits
+          git checkout --orphan clean-main
+
+          # Remove any date-wise folders (YYYY-MM-DD) and __pycache__ if still present
+          find . -maxdepth 1 -type d -regextype posix-extended -regex '\./[0-9]{4}-[0-9]{2}-[0-9]{2}' -exec rm -rf {} +
+          rm -rf __pycache__
+
+          # Stage all remaining files (workflows, scripts, reports, etc.)
+          git add -A
+          git commit -m "Reset: Fresh single-commit history to reclaim 4.19 GB storage"
+
+          # Replace main branch and force push
+          git branch -D main
+          git branch -m main
+          git push -f origin main
