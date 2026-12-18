@@ -1,0 +1,77 @@
+name: Auto Screenshot
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: screenshot-runner
+  cancel-in-progress: false
+
+jobs:
+  take-screenshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Auto-Clean Folders Older Than 7 Days & Reset Git History
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          CUTOFF_DATE=$(TZ="Asia/Kolkata" date -d "7 days ago" +%Y-%m-%d)
+          echo "Keeping folders from $CUTOFF_DATE onwards..."
+
+          DELETED=0
+          for dir in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]; do
+            if [ -d "$dir" ] && [[ "$dir" < "$CUTOFF_DATE" ]]; then
+              rm -rf "$dir"
+              echo "Removed old folder: $dir"
+              DELETED=1
+            fi
+          done
+
+          COMMIT_COUNT=$(git rev-list --count HEAD 2>/dev/null || echo 1)
+
+          if [ "$DELETED" -eq 1 ] || [ "$COMMIT_COUNT" -gt 50 ]; then
+            git checkout --orphan temp-clean-main
+            git add -A
+            git commit -m "Auto-cleanup: Retained last 7 days screenshots & squashed git history"
+            git branch -D main || true
+            git branch -m main
+            git push -f origin main
+            echo "Git history squashed and force-pushed."
+          else
+            echo "No folders older than 7 days found and history is compact."
+          fi
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Dependencies
+        run: |
+          pip install -r requirements.txt
+          playwright install chromium --with-deps
+
+      - name: Run Continuous Screenshot Loop (Infinite)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python script.py
+
+      - name: Auto-Trigger Next Run Immediately
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run auto_screenshot.yml || true
