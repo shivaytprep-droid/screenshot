@@ -1,0 +1,51 @@
+name: Cleanup Date Folders
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Delete 14 Date-Wise Screenshot Folders
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          
+          FOLDERS=(
+            "2026-10-21"
+            "2026-11-16"
+            "2026-11-17"
+            "2026-11-18"
+            "2026-11-19"
+            "2026-11-20"
+            "2026-11-22"
+            "2026-11-23"
+            "2026-11-24"
+            "2026-11-25"
+            "2026-11-26"
+            "2026-11-27"
+            "2026-11-30"
+            "2026-12-01"
+          )
+          
+          for dir in "${FOLDERS[@]}"; do
+            if [ -d "$dir" ]; then
+              git rm -rf "$dir"
+              echo "Deleted $dir"
+            fi
+          done
+          
+          if ! git diff --cached --quiet; then
+            git commit -m "Cleanup: Removed 14 date-wise screenshot folders"
+            git pull --rebase origin main
+            git push origin main
+          else
+            echo "No folders to delete."
+          fi
